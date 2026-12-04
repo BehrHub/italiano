@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Italiano">
+<title>Italiano</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#14161c;color:#F4F4F0;font-family:-apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(18px,env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+h1{font-size:20px;margin:0;font-weight:600}
+.tri{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-bottom:12px}.tri div{flex:1}
+.modes{display:flex;gap:6px;margin-bottom:12px}
+.m{flex:1;text-align:center;padding:12px 0;border-radius:10px;font-size:14px;border:1px solid #6b7183;color:#F4F4F0;background:none;font-family:inherit}
+.m.on{background:#2e9e5b;border-color:#2e9e5b;color:#fff}
+.card{background:#1d2029;border-radius:14px;padding:16px;min-height:190px}
+#heard{font-size:14px;color:#E4E4DE;margin-bottom:8px;word-break:break-word}
+#it{font-size:28px;font-weight:600;line-height:1.25;color:#fff;margin-bottom:6px;word-break:break-word}
+#en{font-size:16px;color:#E4E4DE}
+#status{font-size:14px;color:#9fe0b8;margin-top:12px;min-height:20px}
+.row{display:flex;gap:10px;margin-top:14px}
+#mic{flex:1;background:#2e9e5b;color:#fff;border:0;border-radius:14px;padding:16px 0;font-size:17px;font-weight:600;font-family:inherit}
+#mic.rec{background:#d23b3b}
+#rep{width:56px;border:1px solid #6b7183;border-radius:14px;background:none;color:#F4F4F0;font-size:22px}
+.type{display:flex;gap:8px;margin-top:12px}
+#txt{flex:1;background:#1d2029;border:1px solid #6b7183;border-radius:10px;color:#fff;font-size:16px;padding:12px;font-family:inherit}
+#go{border:1px solid #6b7183;border-radius:10px;background:none;color:#F4F4F0;font-size:15px;padding:0 16px;font-family:inherit}
+.lh{display:flex;justify-content:space-between;align-items:center;margin-top:18px;font-size:14px;color:#E4E4DE}
+#clr{background:none;border:0;color:#E4E4DE;font-size:14px;text-decoration:underline;font-family:inherit}
+.lr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;border-top:1px solid #3a3f4d}
+.lr b{display:block;font-size:16px;color:#fff;font-weight:500}.lr span{font-size:14px;color:#E4E4DE}
+.lr i{font-style:normal;font-size:18px}
+#hint{font-size:13px;color:#E4E4DE;margin:10px 2px 0;min-height:18px}
+</style></head><body>
+<div class="top"><h1>Italiano</h1></div>
+<div class="tri"><div style="background:#2e9e5b"></div><div style="background:#f4f4f0"></div><div style="background:#d23b3b"></div></div>
+<div class="modes">
+<button class="m on" data-m="en">I speak English</button>
+<button class="m" data-m="it">I speak Italian</button>
+<button class="m" data-m="mix">Mix</button></div>
+<div class="card"><div id="heard">Tap the mic and speak</div><div id="it"></div><div id="en"></div><div id="status"></div></div>
+<div class="row"><button id="mic">Tap to talk</button><button id="rep" aria-label="Replay">&#9654;</button></div>
+<div class="type"><input id="txt" placeholder="Or type a phrase" autocomplete="off" autocapitalize="sentences"><button id="go">Say it</button></div>
+<div id="hint"></div>
+<div class="lh"><span>Your phrases</span><button id="clr">Clear</button></div>
+<div id="log"></div>
+<script>
+var $=function(x){return document.getElementById(x)};
+var mode='en',busy=false,rec=null,recOn=false,cur=null,timers=[];
+var KEY='italiano_log_v1',log=[];
+try{log=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(log.slice(-200)))}catch(e){}}
+function dec(s){var d=new DOMParser().parseFromString(s,'text/html');return d.documentElement.textContent}
+function hint(t){$('hint').textContent=t||''}
+document.querySelectorAll('.m').forEach(function(b){b.onclick=function(){
+ mode=b.dataset.m;document.querySelectorAll('.m').forEach(function(x){x.classList.toggle('on',x===b)});
+ hint(mode==='mix'?'Mix is rough here. Say the whole phrase in English and use Italian words you know; the translator will keep them.':mode==='it'?'You speak Italian and see the English meaning, then hear it back.':'')}});
+async function tr(text,from,to){
+ var u='https://api.mymemory.translated.net/get?q='+encodeURIComponent(text)+'&langpair='+from+'|'+to;
+ var r=await fetch(u);if(!r.ok)throw new Error('net');var j=await r.json();
+ var t=j&&j.responseData&&j.responseData.translatedText;
+ if(!t||/MYMEMORY WARNING|INVALID/i.test(t))throw new Error('limit');
+ return dec(t)}
+function voice(){var vs=speechSynthesis.getVoices().filter(function(v){return /^it/i.test(v.lang)});
+ var rank=function(v){return /premium/i.test(v.name)?0:/enhanced/i.test(v.name)?1:2};
+ vs.sort(function(a,b){return rank(a)-rank(b)});return vs[0]||null}
+function say(t,r){return new Promise(function(res){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.lang='it-IT';u.rate=r;var v=voice();if(v)u.voice=v;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+function wait(ms){return new Promise(function(res){var t=setTimeout(res,ms);timers.push(t)})}
+async function play(p){
+ if(busy)return;busy=true;cur=p;
+ $('it').textContent=p.it;$('en').textContent=p.en;
+ $('status').textContent='Saying it…';await say(p.it,1);
+ $('status').textContent='Pause…';await wait(3000);
+ $('status').textContent='Slower…';await say(p.it,0.8);
+ $('status').textContent='';busy=false}
+function paint(){var h='';log.slice().reverse().forEach(function(p,k){var i=log.length-1-k;
+ h+='<div class="lr" data-i="'+i+'"><div><b></b><span></span></div><i>&#9654;</i></div>'});
+ $('log').innerHTML=h;
+ document.querySelectorAll('.lr').forEach(function(e){var p=log[+e.dataset.i];e.querySelector('b').textContent=p.it;e.querySelector('span').textContent=p.en;e.onclick=function(){play(p)}})}
+async function handle(text){
+ text=(text||'').trim();if(!text)return;if(busy)return;
+ $('heard').textContent='You said: '+text;$('it').textContent='';$('en').textContent='';$('status').textContent='Translating…';
+ try{
+  var p;
+  if(mode==='it'){var en=await tr(text,'it','en');p={it:text,en:en}}
+  else{var it=await tr(text,'en','it');p={it:it,en:text}}
+  log.push(p);save();paint();$('status').textContent='';await play(p)
+ }catch(e){$('status').textContent=e.message==='limit'?'The free translator hit its daily limit. Try again later.':'Couldn’t reach the translator. Check your connection.'}}
+function startRec(){
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){hint('Dictation isn’t available here. Type your phrase instead.');return}
+ if(busy||recOn)return;
+ rec=new SR();rec.lang=(mode==='it')?'it-IT':'en-US';rec.interimResults=false;rec.maxAlternatives=1;
+ var got='';
+ rec.onresult=function(e){got=e.results[0][0].transcript};
+ rec.onerror=function(e){hint(e.error==='not-allowed'?'Mic is blocked. Allow it in Safari settings for this site.':e.error==='no-speech'?'Didn’t hear anything.':'')};
+ rec.onend=function(){recOn=false;$('mic').classList.remove('rec');$('mic').textContent='Tap to talk';if(got)handle(got)};
+ try{rec.start();recOn=true;$('mic').classList.add('rec');$('mic').textContent='Tap to send';hint('')}catch(e){hint('Couldn’t start the mic.')}}
+$('mic').onclick=function(){if(recOn){try{rec.stop()}catch(e){}}else startRec()};
+$('rep').onclick=function(){if(busy){timers.forEach(clearTimeout);try{speechSynthesis.cancel()}catch(e){}busy=false;$('status').textContent='';return}
+ var p=cur||log[log.length-1];if(p)play(p)};
+$('go').onclick=function(){var t=$('txt').value;$('txt').value='';handle(t)};
+$('txt').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
+$('clr').onclick=function(){if(log.length&&confirm('Clear your phrases?')){log=[];save();paint()}};
+document.addEventListener('visibilitychange',function(){if(document.hidden){try{speechSynthesis.cancel()}catch(e){}if(recOn){try{rec.abort()}catch(e){}}}});
+try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=function(){}}catch(e){}
+paint();
+</script></body></html>
