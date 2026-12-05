@@ -31,7 +31,7 @@ h1{font-size:20px;margin:0;font-weight:600}
 .lr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0;border-top:1px solid #3a3f4d}
 .lr b{display:block;font-size:16px;color:#fff;font-weight:500}.lr span{font-size:14px;color:#E4E4DE}
 .lr i{font-style:normal;font-size:18px}
-#hint{font-size:13px;color:#E4E4DE;margin:10px 2px 0;min-height:18px}
+#spd{margin-top:14px;background:#1d2029;border-radius:12px;padding:12px 14px}.sr{display:flex;align-items:center;gap:12px;margin-top:8px}.sr input{flex:1;height:32px}#sv{font-size:16px;font-weight:600;min-width:46px;text-align:right}#tst{border:1px solid #6b7183;border-radius:10px;background:none;color:#F4F4F0;font-size:14px;padding:10px 14px;font-family:inherit}#hint{font-size:13px;color:#E4E4DE;margin:10px 2px 0;min-height:18px}
 </style></head><body>
 <div class="top"><h1>Italiano</h1></div>
 <div class="tri"><div style="background:#2e9e5b"></div><div style="background:#f4f4f0"></div><div style="background:#d23b3b"></div></div>
@@ -42,13 +42,14 @@ h1{font-size:20px;margin:0;font-weight:600}
 <div class="card"><div id="heard">Tap the mic and speak</div><div id="it"></div><div id="en"></div><div id="status"></div></div>
 <div class="row"><button id="mic">Tap to talk</button><button id="rep" aria-label="Replay">&#9654;</button></div>
 <div class="type"><input id="txt" placeholder="Or type a phrase" autocomplete="off" autocapitalize="sentences"><button id="go">Say it</button></div>
+<div id="spd"><div style="font-size:14px;color:#F4F4F0">Slow repeat speed</div><div class="sr"><input id="sl" type="range" min="0.2" max="1" step="0.05"><span id="sv"></span><button id="tst">Test</button></div><div style="font-size:13px;color:#E4E4DE;margin-top:6px">Lower is slower. Normal speed stays at 1.0.</div></div>
 <div id="hint"></div>
 <div class="lh"><span>Your phrases</span><button id="clr">Clear</button></div>
 <div id="log"></div>
 <script>
 var $=function(x){return document.getElementById(x)};
 var mode='en',busy=false,rec=null,recOn=false,cur=null,timers=[];
-var KEY='italiano_log_v1',log=[];
+var KEY='italiano_log_v1',log=[];var slow=parseFloat(localStorage.getItem('italiano_slow'))||0.5;
 try{log=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(log.slice(-200)))}catch(e){}}
 function dec(s){var d=new DOMParser().parseFromString(s,'text/html');return d.documentElement.textContent}
@@ -65,28 +66,28 @@ async function tr(text,from,to){
 function voice(){var vs=speechSynthesis.getVoices().filter(function(v){return /^it/i.test(v.lang)});
  var rank=function(v){return /premium/i.test(v.name)?0:/enhanced/i.test(v.name)?1:2};
  vs.sort(function(a,b){return rank(a)-rank(b)});return vs[0]||null}
-function say(t,r){return new Promise(function(res){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.lang='it-IT';u.rate=r;var v=voice();if(v)u.voice=v;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+function say(t,r){return new Promise(function(res){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.lang='it-IT';u.rate=r;var v=voice();if(v)u.voice=v;var done=false,fin=function(){if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;setTimeout(fin,3500+t.length*320/Math.max(r,0.2));speechSynthesis.speak(u)}catch(e){res()}})}
 function wait(ms){return new Promise(function(res){var t=setTimeout(res,ms);timers.push(t)})}
 async function play(p){
  if(busy)return;busy=true;cur=p;
  $('it').textContent=p.it;$('en').textContent=p.en;
  $('status').textContent='Saying it…';await say(p.it,1);
  $('status').textContent='Pause…';await wait(3000);
- $('status').textContent='Slower…';await say(p.it,0.8);
+ $('status').textContent='Slower…';await say(p.it,slow);
  $('status').textContent='';busy=false}
 function paint(){var h='';log.slice().reverse().forEach(function(p,k){var i=log.length-1-k;
  h+='<div class="lr" data-i="'+i+'"><div><b></b><span></span></div><i>&#9654;</i></div>'});
  $('log').innerHTML=h;
  document.querySelectorAll('.lr').forEach(function(e){var p=log[+e.dataset.i];e.querySelector('b').textContent=p.it;e.querySelector('span').textContent=p.en;e.onclick=function(){play(p)}})}
 async function handle(text){
- text=(text||'').trim();if(!text)return;if(busy)return;
+ text=(text||'').trim();if(!text)return;if(busy){timers.forEach(clearTimeout);try{speechSynthesis.cancel()}catch(e){}busy=false}
  $('heard').textContent='You said: '+text;$('it').textContent='';$('en').textContent='';$('status').textContent='Translating…';
  try{
   var p;
   if(mode==='it'){var en=await tr(text,'it','en');p={it:text,en:en}}
   else{var it=await tr(text,'en','it');p={it:it,en:text}}
   log.push(p);save();paint();$('status').textContent='';await play(p)
- }catch(e){$('status').textContent=e.message==='limit'?'The free translator hit its daily limit. Try again later.':'Couldn’t reach the translator. Check your connection.'}}
+ }catch(e){busy=false;$('status').textContent=e.message==='limit'?'The free translator hit its daily limit. Try again later.':'Couldn’t translate that ('+(e.message||'error')+'). Check your connection.'}}
 function startRec(){
  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){hint('Dictation isn’t available here. Type your phrase instead.');return}
@@ -105,5 +106,8 @@ $('txt').onkeydown=function(e){if(e.key==='Enter')$('go').click()};
 $('clr').onclick=function(){if(log.length&&confirm('Clear your phrases?')){log=[];save();paint()}};
 document.addEventListener('visibilitychange',function(){if(document.hidden){try{speechSynthesis.cancel()}catch(e){}if(recOn){try{rec.abort()}catch(e){}}}});
 try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=function(){}}catch(e){}
+var sl=$('sl');sl.value=slow;$('sv').textContent=slow.toFixed(2)+'x';
+sl.oninput=function(){slow=parseFloat(sl.value);$('sv').textContent=slow.toFixed(2)+'x';try{localStorage.setItem('italiano_slow',slow)}catch(e){}};
+$('tst').onclick=async function(){if(busy)return;var p=cur||log[log.length-1]||{it:'Dov’è il bagno?',en:''};busy=true;$('status').textContent='Slow test…';await say(p.it,slow);$('status').textContent='';busy=false};
 paint();
 </script></body></html>
